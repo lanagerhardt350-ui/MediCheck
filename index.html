@@ -1,0 +1,951 @@
+
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tabletten-Tracker</title>
+  <style>
+    :root {
+      font-family: Inter, "Segoe UI", Arial, sans-serif;
+      color: #20302a;
+      background: #f7faf7;
+      --green: #39845d;
+      --green-dark: #286b48;
+      --green-pale: #eaf5ed;
+      --border: #e2ebe4;
+      --muted: #718078;
+    }
+
+    * { box-sizing: border-box; }
+    body { max-width: 1120px; min-height: 100vh; margin: 0 auto; padding: 28px 22px 100px; }
+    button, input, select { font: inherit; }
+    button { cursor: pointer; }
+
+    .app-header, .dialog-heading, .reminder-form-heading {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .app-header { margin-bottom: 30px; }
+    .greeting { margin: 0; font-size: clamp(1.5rem, 4vw, 2rem); }
+    .subtitle { margin: 7px 0 0; color: var(--muted); }
+    .header-actions { display: flex; gap: 10px; }
+
+    .button, .icon-button {
+      min-height: 44px;
+      padding: 10px 16px;
+      border: 0;
+      border-radius: 12px;
+      font-weight: 650;
+    }
+
+    .icon-button {
+      width: 44px;
+      padding: 0;
+      background: var(--green);
+      color: white;
+      font-size: 1.5rem;
+      line-height: 1;
+    }
+
+    .button.primary { background: var(--green); color: white; }
+    .button.primary:hover, .icon-button:hover { background: var(--green-dark); }
+    .button.soft { background: var(--green-pale); color: var(--green-dark); }
+    .button.danger { background: #fff0ed; color: #a63d2b; }
+    .close-button { background: #eef2ef; color: #43544a; }
+    .close-button:hover { background: #dfe8e1; }
+
+    .section-heading { display: flex; align-items: center; gap: 12px; margin: 0 0 18px; }
+    h2 { margin: 0; font-size: 1.2rem; }
+
+    .widget-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+      gap: 16px;
+    }
+
+    .widget, .panel, .empty-state {
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      background: white;
+      box-shadow: 0 8px 26px rgb(34 65 45 / 5%);
+    }
+
+    .widget {
+      position: relative;
+      min-height: 190px;
+      padding: 22px;
+      background: linear-gradient(145deg, #fff 58%, #f0f8f1);
+    }
+
+    .widget-label { margin: 0 0 8px; color: var(--muted); font-size: .82rem; }
+    .widget h3 { overflow-wrap: anywhere; margin: 0 28px 8px 0; font-size: 1.25rem; }
+    .widget-dose { margin: 0 0 20px; color: var(--muted); font-size: .92rem; }
+    .widget .button { width: 100%; }
+
+    .remove-widget {
+      position: absolute;
+      top: 14px;
+      right: 14px;
+      width: 32px;
+      min-height: 32px;
+      padding: 0;
+      border: 0;
+      border-radius: 9px;
+      background: transparent;
+      color: #87948b;
+      font-size: 1.2rem;
+    }
+
+    .empty-state { padding: 38px 22px; color: var(--muted); text-align: center; }
+    .panel { padding: 22px; }
+
+    .list-controls {
+      display: grid;
+      grid-template-columns: minmax(220px, 1fr) auto;
+      align-items: end;
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+
+    label { display: flex; flex-direction: column; gap: 7px; font-size: .9rem; font-weight: 650; }
+
+    input, select {
+      width: 100%;
+      min-height: 44px;
+      padding: 10px 12px;
+      border: 1px solid #d5e0d7;
+      border-radius: 10px;
+      background: white;
+      color: #20302a;
+    }
+
+    input:focus, select:focus { outline: 3px solid rgb(57 132 93 / 15%); border-color: var(--green); }
+    .table-scroll { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; min-width: 680px; }
+    th, td { padding: 12px 10px; border-bottom: 1px solid var(--border); text-align: left; }
+    th { background: #f1f7f2; color: #4b6252; font-size: .85rem; }
+    tbody tr:last-child td { border-bottom: 0; }
+    .table-empty { padding: 28px 10px; color: var(--muted); text-align: center; }
+    .delete-entry { min-height: 34px; padding: 6px 10px; font-size: .85rem; }
+
+    .bottom-nav {
+      position: fixed;
+      z-index: 5;
+      right: 0;
+      bottom: 0;
+      left: 0;
+      display: flex;
+      justify-content: center;
+      gap: 10px;
+      padding: 12px 16px max(12px, env(safe-area-inset-bottom));
+      border-top: 1px solid var(--border);
+      background: rgb(255 255 255 / 94%);
+      backdrop-filter: blur(12px);
+    }
+
+    .nav-button {
+      min-width: 130px;
+      min-height: 46px;
+      padding: 10px 16px;
+      border: 0;
+      border-radius: 12px;
+      background: transparent;
+      color: #64736a;
+      font-weight: 650;
+    }
+
+    .nav-button.active { background: var(--green-pale); color: var(--green-dark); }
+
+    dialog {
+      width: min(460px, calc(100% - 28px));
+      max-height: 85vh;
+      padding: 0;
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      box-shadow: 0 24px 80px rgb(0 0 0 / 22%);
+    }
+
+    dialog::backdrop { background: rgb(24 39 29 / 50%); }
+    .dialog-content { padding: 24px; overflow-y: auto; }
+    .dialog-content > p { margin: 8px 0 18px; color: var(--muted); line-height: 1.5; }
+    .dialog-content form { display: grid; gap: 16px; }
+    .dialog-actions { display: flex; justify-content: flex-end; gap: 10px; }
+    [hidden] { display: none !important; }
+    #printArea { display: none; }
+
+    .reminder-list { display: grid; gap: 10px; margin: 14px 0; }
+    .reminder-card {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: #f8fbf8;
+    }
+
+    .reminder-card p { margin: 0; }
+    .reminder-card .reminder-time { margin-top: 4px; color: var(--muted); font-size: .9rem; }
+    .reminder-card-actions { display: flex; gap: 8px; }
+    .reminder-card-actions .button { min-height: 38px; padding: 7px 10px; }
+    .reminder-empty { color: var(--muted); }
+
+    @media (max-width: 600px) {
+      body { padding: 20px 14px 100px; }
+      .app-header { align-items: flex-start; }
+      .subtitle { max-width: 250px; line-height: 1.4; }
+      .list-controls { grid-template-columns: 1fr; }
+      .nav-button { min-width: 0; flex: 1; padding-inline: 8px; }
+      .reminder-card { align-items: flex-start; flex-direction: column; }
+      .reminder-card-actions { width: 100%; }
+      .reminder-card-actions .button { flex: 1; }
+    }
+
+    @media print {
+      @page { margin: 15mm; }
+      body { max-width: none; min-height: 0; padding: 0; background: white; }
+      body > * { visibility: hidden !important; }
+      #printArea {
+        position: absolute;
+        inset: 0;
+        display: block;
+        width: 100%;
+        visibility: visible !important;
+      }
+      #printArea * { visibility: visible !important; }
+      #printArea table { width: 100%; min-width: 0; }
+      #printArea th, #printArea td { padding: 8px; border: 1px solid #999; font-size: 10pt; }
+      #printArea th { background: #eee !important; print-color-adjust: exact; }
+      .print-title { margin: 0 0 14px; font-size: 16pt; }
+      tr { break-inside: avoid; }
+    }
+  </style>
+</head>
+<script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
+<script>
+  window.OneSignalDeferred = window.OneSignalDeferred || [];
+  OneSignalDeferred.push(async function(OneSignal) {
+    await OneSignal.init({
+      appId: "9cbbf83f-3768-43f0-aeab-2b4436536888",
+      safari_web_id: "web.onesignal.auto.54eebb47-16d1-4f2f-8c9e-9bb7522bb051",
+      notifyButton: {
+        enable: true,
+      },
+    });
+  });
+</script>
+<body>
+  <header class="app-header">
+    <div>
+      <h1 class="greeting" id="greeting">Hallo!</h1>
+      <p class="subtitle">Hier kannst du deine Tabletteneinnahmen festhalten.</p>
+    </div>
+    <div class="header-actions">
+      <button class="button soft" id="editProfileButton" type="button">Profil</button>
+      <button class="icon-button" id="addWidgetButton" type="button" aria-label="Medikament hinzufügen">+</button>
+    </div>
+  </header>
+
+  <main>
+    <section id="homeView">
+      <div class="section-heading"><h2>Deine Medikamente</h2></div>
+      <div class="widget-grid" id="widgetGrid"></div>
+    </section>
+
+    <section id="listView" hidden>
+      <div class="section-heading"><h2>Einnahmeliste</h2></div>
+      <div class="panel list-controls">
+        <label>Medikament auswählen<select id="medicationSelect"></select></label>
+        <button class="button primary" id="printButton" type="button">Tabelle drucken</button>
+      </div>
+      <section class="panel table-scroll" id="visibleTablePanel" aria-live="polite"></section>
+    </section>
+  </main>
+
+  <nav class="bottom-nav" aria-label="Hauptnavigation">
+    <button class="nav-button active" id="homeNav" type="button">⌂ &nbsp; Start</button>
+    <button class="nav-button" id="listNav" type="button">☷ &nbsp; Liste</button>
+    <button class="nav-button" id="reminderNav" type="button">◷ &nbsp; Erinnerung</button>
+  </nav>
+
+  <dialog id="profileDialog">
+    <div class="dialog-content">
+      <h2 id="profileDialogTitle">Willkommen</h2>
+      <p>Deine Angaben werden auf diesem Gerät gespeichert.</p>
+      <form id="profileForm">
+        <label>Vor- und Nachname<input id="patientName" type="text" required autocomplete="name"></label>
+        <label>Geburtsdatum<input id="birthDate" type="date" required></label>
+        <div class="dialog-actions">
+          <button class="button soft" id="cancelProfileButton" type="button" hidden>Abbrechen</button>
+          <button class="button primary" type="submit">Speichern</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <dialog id="widgetDialog">
+    <div class="dialog-content">
+      <h2>Medikament hinzufügen</h2>
+      <p>Erstelle ein Widget, über das du die Einnahme eintragen kannst.</p>
+      <form id="widgetForm">
+        <label>Name des Medikaments<input id="widgetMedication" type="text" required placeholder="z. B. Medikament"></label>
+        <label>Menge / Dosierung<input id="widgetDose" type="text" placeholder="z. B. 1 Tablette"></label>
+        <div class="dialog-actions">
+          <button class="button soft" id="cancelWidgetButton" type="button">Abbrechen</button>
+          <button class="button primary" type="submit">Widget erstellen</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <dialog id="sideEffectsDialog">
+    <div class="dialog-content">
+      <h2>Haben Sie Nebenwirkungen?</h2>
+      <p>Die Antwort wird zusammen mit der Einnahme gespeichert.</p>
+      <div class="dialog-actions" id="sideEffectOptions">
+        <button class="button soft" id="noEffectsButton" type="button">Nein</button>
+        <button class="button primary" id="yesEffectsButton" type="button">Ja</button>
+      </div>
+      <form id="sideEffectsForm" hidden>
+        <label>Nebenwirkungen<input id="sideEffectsInput" type="text" required placeholder="Nebenwirkungen beschreiben"></label>
+        <div class="dialog-actions">
+          <button class="button soft" id="cancelSideEffectsButton" type="button">Abbrechen</button>
+          <button class="button primary" type="submit">Speichern</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <dialog id="reminderDialog">
+    <div class="dialog-content">
+      <div class="dialog-heading">
+        <h2>Deine Erinnerungen</h2>
+        <div class="header-actions">
+          <button class="icon-button" id="addReminderButton" type="button" aria-label="Erinnerung hinzufügen">+</button>
+          <button class="icon-button close-button" id="closeReminderDialogButton" type="button" aria-label="Erinnerungsfenster schließen">×</button>
+        </div>
+      </div>
+      <p>Eine kleine Erinnerung hilft, die Einnahme nicht zu vergessen.</p>
+      <div class="reminder-list" id="reminderList"></div>
+
+      <form id="reminderForm" hidden>
+        <div class="reminder-form-heading">
+          <h2 id="reminderFormTitle">Erinnerung hinzufügen</h2>
+          <button class="icon-button close-button" id="closeReminderFormButton" type="button" aria-label="Formular schließen">×</button>
+        </div>
+        <label>Medikament<select id="reminderMedication" required></select></label>
+        <label>Uhrzeit<input id="reminderTime" type="time" required></label>
+        <div class="dialog-actions">
+          <button class="button soft" id="cancelReminderButton" type="button">Abbrechen</button>
+          <button class="button primary" type="submit">Speichern</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <section id="printArea" aria-hidden="true"></section>
+
+  <script>
+    "use strict";
+
+    const PROFILE_KEY = "tablettenTracker.profile";
+    const WIDGETS_KEY = "tablettenTracker.widgets";
+    const ENTRIES_KEY = "tablettenTracker.entries";
+    const REMINDER_KEY = "tablettenTracker.reminders";
+    const OLD_REMINDER_KEY = "tablettenTracker.reminder";
+    const $ = (id) => document.getElementById(id);
+
+    function loadStored(key, fallback) {
+      try {
+        const value = localStorage.getItem(key);
+        return value === null ? fallback : JSON.parse(value);
+      } catch {
+        return fallback;
+      }
+    }
+
+    let profile = loadStored(PROFILE_KEY, null);
+    let widgets = loadStored(WIDGETS_KEY, []);
+    let entries = loadStored(ENTRIES_KEY, []);
+    let reminders = loadStored(REMINDER_KEY, null);
+    let pendingWidget = null;
+    let editingReminderId = null;
+    const reminderTimers = new Map();
+
+    if (!Array.isArray(widgets)) widgets = [];
+    if (!Array.isArray(entries)) entries = [];
+
+    if (reminders === null) {
+      const oldReminder = loadStored(OLD_REMINDER_KEY, null);
+      reminders = oldReminder?.medication ? [oldReminder] : [];
+    }
+    if (!Array.isArray(reminders)) {
+      reminders = reminders?.medication ? [reminders] : [];
+    }
+    reminders = reminders.map((item, index) => ({
+      ...item,
+      id: item.id || `reminder-${Date.now()}-${index}`
+    }));
+
+    function saveData() {
+      localStorage.setItem(WIDGETS_KEY, JSON.stringify(widgets));
+      localStorage.setItem(ENTRIES_KEY, JSON.stringify(entries));
+    }
+
+    function saveReminders() {
+      localStorage.setItem(REMINDER_KEY, JSON.stringify(reminders));
+    }
+
+    function showProfile() {
+      $("greeting").textContent = `Hallo, ${profile.name}!`;
+    }
+
+    function formatDate(date) {
+      return new Intl.DateTimeFormat("de-DE", { dateStyle: "short" }).format(date);
+    }
+
+    function formatTime(date) {
+      return new Intl.DateTimeFormat("de-DE", {
+        hour: "2-digit",
+        minute: "2-digit"
+      }).format(date);
+    }
+
+    function getMedicationNames() {
+      return [...new Set([
+        ...widgets.map((item) => item.name),
+        ...entries.map((item) => item.medication)
+      ])].filter(Boolean).sort((a, b) => a.localeCompare(b, "de"));
+    }
+
+    function openSideEffects(widget, button) {
+      pendingWidget = { widget, button };
+      $("sideEffectsInput").value = "";
+      $("sideEffectsForm").hidden = true;
+      $("sideEffectOptions").hidden = false;
+      $("sideEffectsDialog").showModal();
+    }
+
+    function renderWidgets() {
+      const grid = $("widgetGrid");
+      grid.replaceChildren();
+
+      if (!widgets.length) {
+        const empty = document.createElement("div");
+        empty.className = "empty-state";
+        empty.textContent = "Noch keine Medikamente hinzugefügt. Nutze das Plus oben rechts.";
+        grid.appendChild(empty);
+        return;
+      }
+
+      widgets.forEach((widget) => {
+        const card = document.createElement("article");
+        card.className = "widget";
+
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "remove-widget";
+        remove.textContent = "×";
+        remove.setAttribute("aria-label", `${widget.name} und zugehörige Daten löschen`);
+        remove.addEventListener("click", () => {
+          if (!confirm(`„${widget.name}“ samt Einnahmeeinträgen und Erinnerungen löschen?`)) return;
+
+          widgets = widgets.filter((item) => item.id !== widget.id);
+          entries = entries.filter((item) => item.medication !== widget.name);
+          reminders = reminders.filter((item) => item.medication !== widget.name);
+
+          saveData();
+          saveReminders();
+          renderWidgets();
+          renderMedicationOptions();
+          scheduleReminders();
+        });
+
+        const label = document.createElement("p");
+        label.className = "widget-label";
+        label.textContent = "Medikament";
+
+        const name = document.createElement("h3");
+        name.textContent = widget.name;
+
+        const dose = document.createElement("p");
+        dose.className = "widget-dose";
+        dose.textContent = widget.dose || "Dosierung nicht angegeben";
+
+        const take = document.createElement("button");
+        take.type = "button";
+        take.className = "button primary";
+        take.textContent = "Eingenommen";
+        take.addEventListener("click", () => openSideEffects(widget, take));
+
+        card.append(remove, label, name, dose, take);
+        grid.appendChild(card);
+      });
+    }
+
+    function saveIntake(widget, sideEffects) {
+      entries.push({
+        id: window.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}`,
+        takenAt: new Date().toISOString(),
+        medication: widget.name,
+        dose: widget.dose || "",
+        status: "Eingenommen",
+        sideEffects
+      });
+      saveData();
+      renderMedicationOptions();
+    }
+
+    function finishIntake(sideEffects) {
+      if (!pendingWidget) return;
+
+      const { widget, button } = pendingWidget;
+      saveIntake(widget, sideEffects);
+      $("sideEffectsDialog").close();
+      pendingWidget = null;
+
+      if (button?.isConnected) {
+        button.textContent = "Eingetragen ✓";
+        window.setTimeout(() => {
+          if (button.isConnected) button.textContent = "Eingenommen";
+        }, 1400);
+      }
+    }
+
+    function fillReminderMedications() {
+      const select = $("reminderMedication");
+      const names = getMedicationNames();
+      const existing = reminders.find((item) => item.id === editingReminderId);
+      const previous = existing?.medication || select.value;
+
+      select.replaceChildren();
+      names.forEach((name) => {
+        const option = document.createElement("option");
+        option.value = name;
+        option.textContent = name;
+        select.appendChild(option);
+      });
+
+      if (!names.length) {
+        const option = document.createElement("option");
+        option.value = "";
+        option.textContent = "Erstelle zuerst ein Medikamenten-Widget";
+        select.appendChild(option);
+        select.disabled = true;
+      } else {
+        select.disabled = false;
+        select.value = names.includes(previous) ? previous : names[0];
+      }
+    }
+
+    function closeReminderForm() {
+      $("reminderForm").hidden = true;
+      $("reminderForm").reset();
+      editingReminderId = null;
+      $("reminderFormTitle").textContent = "Erinnerung hinzufügen";
+    }
+
+    function renderReminderCards() {
+      const list = $("reminderList");
+      list.replaceChildren();
+
+      if (!reminders.length) {
+        const empty = document.createElement("p");
+        empty.className = "reminder-empty";
+        empty.textContent = "Noch keine Erinnerungen eingestellt.";
+        list.appendChild(empty);
+      }
+
+      reminders.forEach((reminder) => {
+        const card = document.createElement("article");
+        card.className = "reminder-card";
+
+        const details = document.createElement("div");
+        const medication = document.createElement("p");
+        medication.textContent = reminder.medication;
+
+        const time = document.createElement("p");
+        time.className = "reminder-time";
+        time.textContent = `Täglich um ${reminder.time}`;
+        details.append(medication, time);
+
+        const actions = document.createElement("div");
+        actions.className = "reminder-card-actions";
+
+        const edit = document.createElement("button");
+        edit.type = "button";
+        edit.className = "button soft";
+        edit.textContent = "Bearbeiten";
+        edit.addEventListener("click", () => {
+          editingReminderId = reminder.id;
+          fillReminderMedications();
+          $("reminderTime").value = reminder.time;
+          $("reminderFormTitle").textContent = "Erinnerung bearbeiten";
+          $("reminderForm").hidden = false;
+          $("reminderTime").focus();
+        });
+
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "button danger";
+        remove.textContent = "Löschen";
+        remove.addEventListener("click", () => {
+          if (!confirm(`Erinnerung für „${reminder.medication}“ löschen?`)) return;
+          reminders = reminders.filter((item) => item.id !== reminder.id);
+          saveReminders();
+          renderReminderCards();
+          scheduleReminders();
+        });
+
+        actions.append(edit, remove);
+        card.append(details, actions);
+        list.appendChild(card);
+      });
+
+      $("addReminderButton").disabled = getMedicationNames().length === 0;
+    }
+
+    function makeTable(matchingEntries, includeActions = true) {
+      const table = document.createElement("table");
+      const thead = document.createElement("thead");
+      const header = document.createElement("tr");
+      const columns = ["Datum", "Uhrzeit", "Medikament", "Menge / Dosierung", "Einnahme", "Nebenwirkungen"];
+      if (includeActions) columns.push("Aktion");
+
+      columns.forEach((text) => {
+        const th = document.createElement("th");
+        th.textContent = text;
+        header.appendChild(th);
+      });
+
+      thead.appendChild(header);
+      table.appendChild(thead);
+
+      const tbody = document.createElement("tbody");
+      const sorted = matchingEntries.slice().sort(
+        (a, b) => new Date(a.takenAt) - new Date(b.takenAt)
+      );
+
+      if (!sorted.length) {
+        const row = document.createElement("tr");
+        const cell = document.createElement("td");
+        cell.colSpan = includeActions ? 7 : 6;
+        cell.className = "table-empty";
+        cell.textContent = "Für dieses Medikament gibt es noch keine Einträge.";
+        row.appendChild(cell);
+        tbody.appendChild(row);
+      }
+
+      sorted.forEach((entry) => {
+        const date = new Date(entry.takenAt);
+        const row = document.createElement("tr");
+        const values = [
+          formatDate(date),
+          formatTime(date),
+          entry.medication,
+          entry.dose || "—",
+          entry.status || "Eingenommen",
+          entry.sideEffects ?? entry.note ?? "—"
+        ];
+
+        values.forEach((value) => {
+          const cell = document.createElement("td");
+          cell.textContent = value || "—";
+          row.appendChild(cell);
+        });
+
+        if (includeActions) {
+          const cell = document.createElement("td");
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "button danger delete-entry";
+          button.textContent = "Löschen";
+          button.addEventListener("click", () => {
+            if (!confirm("Diesen Eintrag löschen?")) return;
+            entries = entries.filter((item) => item !== entry);
+            saveData();
+            renderMedicationOptions();
+          });
+          cell.appendChild(button);
+          row.appendChild(cell);
+        }
+
+        tbody.appendChild(row);
+      });
+
+      table.appendChild(tbody);
+      return table;
+    }
+
+    function renderTable() {
+      const selected = $("medicationSelect").value;
+      const matches = entries.filter((entry) => entry.medication === selected);
+      const heading = document.createElement("h2");
+      heading.textContent = selected ? `Einnahmen: ${selected}` : "Einnahmen";
+
+      const wrapper = document.createElement("div");
+      wrapper.className = "table-scroll";
+      wrapper.appendChild(makeTable(matches, true));
+      $("visibleTablePanel").replaceChildren(heading, wrapper);
+
+      const printHeading = document.createElement("h2");
+      printHeading.className = "print-title";
+      printHeading.textContent = `Einnahmeliste: ${selected || "Medikament"}`;
+      $("printArea").replaceChildren(printHeading, makeTable(matches, false));
+    }
+
+    function renderMedicationOptions() {
+      const select = $("medicationSelect");
+      const previous = select.value;
+      const names = getMedicationNames();
+
+      select.replaceChildren();
+      names.forEach((name) => {
+        const option = document.createElement("option");
+        option.value = name;
+        option.textContent = name;
+        select.appendChild(option);
+      });
+
+      if (!names.length) {
+        const option = document.createElement("option");
+        option.value = "";
+        option.textContent = "Noch keine Medikamente vorhanden";
+        select.appendChild(option);
+        select.disabled = true;
+      } else {
+        select.disabled = false;
+        select.value = names.includes(previous) ? previous : names[0];
+      }
+
+      renderTable();
+      fillReminderMedications();
+      renderReminderCards();
+    }
+
+    function logReminderIntake(medication) {
+      const widget = widgets.find((item) => item.name === medication) || {
+        name: medication,
+        dose: ""
+      };
+      saveIntake(widget, "Nicht angegeben");
+    }
+
+    function scheduleReminders() {
+      for (const timer of reminderTimers.values()) window.clearTimeout(timer);
+      reminderTimers.clear();
+
+      reminders.forEach((reminder) => {
+        const [hours, minutes] = String(reminder.time || "").split(":").map(Number);
+        if (!Number.isInteger(hours) || !Number.isInteger(minutes)) return;
+
+        const next = new Date();
+        next.setHours(hours, minutes, 0, 0);
+        if (next <= new Date()) next.setDate(next.getDate() + 1);
+
+        const timer = window.setTimeout(() => {
+          const stillExists = reminders.some((item) => item.id === reminder.id);
+
+          if (stillExists && "Notification" in window && Notification.permission === "granted") {
+            const notification = new Notification("Zeit für deine Tablette 🌿", {
+              body: `Denk jetzt an ${reminder.medication}.`
+            });
+
+            notification.onclick = () => {
+              window.focus();
+              logReminderIntake(reminder.medication);
+              notification.close();
+            };
+          }
+
+          scheduleReminders();
+        }, Math.max(0, next.getTime() - Date.now()));
+
+        reminderTimers.set(reminder.id, timer);
+      });
+    }
+
+    $("homeNav").addEventListener("click", () => {
+      $("homeView").hidden = false;
+      $("listView").hidden = true;
+      $("homeNav").classList.add("active");
+      $("listNav").classList.remove("active");
+    });
+
+    $("listNav").addEventListener("click", () => {
+      $("homeView").hidden = true;
+      $("listView").hidden = false;
+      $("listNav").classList.add("active");
+      $("homeNav").classList.remove("active");
+      renderMedicationOptions();
+    });
+
+    $("medicationSelect").addEventListener("change", renderTable);
+    $("printButton").addEventListener("click", () => window.print());
+
+    $("addWidgetButton").addEventListener("click", () => {
+      $("widgetForm").reset();
+      $("widgetDialog").showModal();
+      $("widgetMedication").focus();
+    });
+
+    $("cancelWidgetButton").addEventListener("click", () => $("widgetDialog").close());
+
+    $("widgetForm").addEventListener("submit", (event) => {
+      event.preventDefault();
+      const name = $("widgetMedication").value.trim();
+      if (!name) return;
+
+      if (widgets.some((item) => item.name.toLocaleLowerCase("de") === name.toLocaleLowerCase("de"))) {
+        alert("Für dieses Medikament gibt es bereits ein Widget.");
+        return;
+      }
+
+      widgets.push({
+        id: window.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}`,
+        name,
+        dose: $("widgetDose").value.trim()
+      });
+
+      saveData();
+      renderWidgets();
+      renderMedicationOptions();
+      $("widgetDialog").close();
+    });
+
+    $("noEffectsButton").addEventListener("click", () => finishIntake("Keine"));
+
+    $("yesEffectsButton").addEventListener("click", () => {
+      $("sideEffectOptions").hidden = true;
+      $("sideEffectsForm").hidden = false;
+      $("sideEffectsInput").focus();
+    });
+
+    $("sideEffectsForm").addEventListener("submit", (event) => {
+      event.preventDefault();
+      const effects = $("sideEffectsInput").value.trim();
+      if (effects) finishIntake(effects);
+    });
+
+    $("cancelSideEffectsButton").addEventListener("click", () => {
+      $("sideEffectsDialog").close();
+      pendingWidget = null;
+    });
+
+    $("editProfileButton").addEventListener("click", () => {
+      $("profileDialogTitle").textContent = "Profil bearbeiten";
+      $("cancelProfileButton").hidden = false;
+      $("patientName").value = profile?.name || "";
+      $("birthDate").value = profile?.birthDate || "";
+      $("profileDialog").showModal();
+    });
+
+    $("cancelProfileButton").addEventListener("click", () => $("profileDialog").close());
+
+    $("profileDialog").addEventListener("cancel", (event) => {
+      if (!profile?.name || !profile?.birthDate) event.preventDefault();
+    });
+
+    $("profileForm").addEventListener("submit", (event) => {
+      event.preventDefault();
+      profile = {
+        name: $("patientName").value.trim(),
+        birthDate: $("birthDate").value
+      };
+      localStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
+      showProfile();
+      $("profileDialog").close();
+    });
+
+    $("reminderNav").addEventListener("click", () => {
+      closeReminderForm();
+      renderReminderCards();
+      $("reminderDialog").showModal();
+    });
+
+    $("closeReminderDialogButton").addEventListener("click", () => {
+      $("reminderDialog").close();
+    });
+
+    $("reminderDialog").addEventListener("close", closeReminderForm);
+
+    $("addReminderButton").addEventListener("click", () => {
+      editingReminderId = null;
+      $("reminderForm").reset();
+      $("reminderFormTitle").textContent = "Erinnerung hinzufügen";
+      fillReminderMedications();
+      $("reminderForm").hidden = false;
+      $("reminderTime").focus();
+    });
+
+    $("closeReminderFormButton").addEventListener("click", closeReminderForm);
+    $("cancelReminderButton").addEventListener("click", closeReminderForm);
+
+    $("reminderForm").addEventListener("submit", async (event) => {
+      event.preventDefault();
+
+      if (!("Notification" in window)) {
+        alert("Dieser Browser unterstützt keine Benachrichtigungen.");
+        return;
+      }
+
+      let permission = Notification.permission;
+      if (permission !== "granted") {
+        try {
+          permission = await Notification.requestPermission();
+        } catch {
+          permission = "denied";
+        }
+      }
+
+      if (permission !== "granted") {
+        alert("Bitte erlaube Benachrichtigungen in den Browsereinstellungen.");
+        return;
+      }
+
+      const medication = $("reminderMedication").value;
+      const time = $("reminderTime").value;
+      if (!medication || !time) return;
+
+      if (editingReminderId) {
+        reminders = reminders.map((item) =>
+          item.id === editingReminderId ? { ...item, medication, time } : item
+        );
+      } else {
+        reminders.push({
+          id: window.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}`,
+          medication,
+          time
+        });
+      }
+
+      saveReminders();
+      closeReminderForm();
+      renderReminderCards();
+      scheduleReminders();
+    });
+
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) scheduleReminders();
+    });
+
+    renderWidgets();
+    renderMedicationOptions();
+
+    if (profile?.name && profile?.birthDate) {
+      showProfile();
+    } else {
+      $("profileDialogTitle").textContent = "Willkommen";
+      $("cancelProfileButton").hidden = true;
+      $("profileDialog").showModal();
+    }
+
+    scheduleReminders();
+  </script>
+</body>
+</html>
